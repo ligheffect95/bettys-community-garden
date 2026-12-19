@@ -103,41 +103,55 @@ const gardenFeatures = [
 ];
 
 // 7. Plot features with 90-degree counter-clockwise rotation + offsets
-// Scale multipliers to stretch the spread (try adjusting these between 1.0 and 2.0)
 const scaleX = 1.3; // Stretches width horizontally
 const scaleY = 1.3; // Stretches height vertically
 
-// Position offsets to place the grid on the canvas
-const offsetX = 600; 
-const offsetY = 290; 
+const offsetX = 600;
+const offsetY = 290;
+
+// Invisible by default
+const hiddenMarkerStyle = {
+    radius: 16,          // Slightly larger hit area so hovering/tapping is easy
+    opacity: 0,          // Invisible border
+    fillOpacity: 0,      // Invisible fill
+    color: '#1a3326',
+    fillColor: '#4e8a64',
+    weight: 2
+};
+
+// Visible on hover
+const hoverMarkerStyle = {
+    opacity: 1,
+    fillOpacity: 0.65
+};
 
 gardenFeatures.forEach(feature => {
-    // 1. Scale the raw coordinate to stretch the distance between points
-    // 2. Invert Y (-feature.y) and apply offsets
     const mappedX = (feature.x * scaleX) + offsetX;
     const mappedY = (-feature.y * scaleY) + offsetY;
 
-    L.circleMarker([mappedY, mappedX], {
-        radius: 6,
-        color: '#1a3326',
-        fillColor: '#4e8a64',
-        fillOpacity: 0.8,
-        weight: 2
-    }).addTo(map)
-      .bindTooltip(feature.name, { 
-          permanent: true, 
-          direction: 'top',
-          className: 'garden-label' 
-      })
-      .bindPopup(`
-          <div class="archive-popup">
-              <h3>${feature.name}</h3>
-              <audio controls preload="metadata">
-                  <source src="assets/audio/reiko-cherry.mp3" type="audio/mpeg">
-                  Your browser does not support audio.
-              </audio>
-          </div>
-      `);
-});
+    const marker = L.circleMarker([mappedY, mappedX], hiddenMarkerStyle)
+        .addTo(map)
+        .bindTooltip(feature.name, {
+            permanent: false,      // Hidden until hovered
+            direction: 'center',   // Centered directly over the dot
+            className: 'garden-label'
+        })
+        .bindPopup(`
+            <div class="archive-popup">
+                <h3>${feature.name}</h3>
+                <audio controls preload="metadata">
+                    <source src="assets/audio/reiko-cherry.mp3" type="audio/mpeg">
+                    Your browser does not support audio.
+                </audio>
+            </div>
+        `);
 
-map.fitBounds(bounds);
+    // Show/hide the circle when hovering
+    marker.on('mouseover', function () {
+        this.setStyle(hoverMarkerStyle);
+    });
+
+    marker.on('mouseout', function () {
+        this.setStyle(hiddenMarkerStyle);
+    });
+});
