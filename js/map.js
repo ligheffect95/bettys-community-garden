@@ -119,16 +119,16 @@ function renderMarkers(svgEl = null) {
         const mappedY = (-feature.y * scaleY) + offsetY;
         const latLng = svgCenter || [mappedY, mappedX];
 
-        const marker = L.circleMarker(latLng, hiddenMarkerStyle)
+const marker = L.circleMarker(latLng, hiddenMarkerStyle)
             .addTo(markerLayerGroup)
-            .bindTooltip(feature.name, {
+            .bindTooltip(svgId, {          // <-- was feature.name
                 permanent: true,
                 direction: 'center',
                 className: 'garden-label'
             })
-            .bindPopup(`
+          .bindPopup(`
                 <div class="archive-popup">
-                    <h3>${feature.name}</h3>
+                    <h3>${feature.name}</h3>   <!-- stays full name -->
                     <audio controls preload="metadata">
                         <source src="assets/audio/reiko-cherry.mp3" type="audio/mpeg">
                         Your browser does not support audio.
