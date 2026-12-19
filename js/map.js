@@ -1,29 +1,3 @@
-// Default invisible style
-const hiddenStyle = {
-  opacity: 0,       // stroke invisible
-  fillOpacity: 0,   // fill invisible
-  weight: 2,
-  color: '#2d4c32',
-  fillColor: '#c98a2e'
-};
-
-// Hover style
-const hoverStyle = {
-  opacity: 1,
-  fillOpacity: 0.35
-};
-
-// Apply to each layer/SVG shape
-layer.setStyle(hiddenStyle);
-
-layer.on('mouseover', function () {
-  this.setStyle(hoverStyle);
-});
-
-layer.on('mouseout', function () {
-  this.setStyle(hiddenStyle);
-});
-
 // 1. Prevent Leaflet "Map container is already initialized" error on live reload
 const mapContainer = document.getElementById('garden-map');
 if (mapContainer._leaflet_id) {
@@ -38,15 +12,15 @@ const map = L.map('garden-map', {
     zoomControl: true
 });
 
-// 3. Set your master dimensions (must match your Illustrator artboard)
-const imageWidth = 1798;  
-const imageHeight = 1082; 
+// 3. Set master dimensions (must match Illustrator artboard)
+const imageWidth = 1798;
+const imageHeight = 1082;
 const bounds = [[0, 0], [imageHeight, imageWidth]];
 
 // 4. Add the watercolor background image
 L.imageOverlay('assets/watercolor-map v4 to leaflet.png', bounds).addTo(map);
 
-// 5. Load your Illustrator SVG tree shapes as an overlay
+// 5. Load Illustrator SVG tree shapes as an overlay (hidden until hovered via CSS/JS)
 fetch('assets/TO LEAFLET.svg')
     .then(response => response.text())
     .then(svgText => {
@@ -54,14 +28,35 @@ fetch('assets/TO LEAFLET.svg')
         const svgDoc = parser.parseFromString(svgText, 'image/svg+xml');
         const svgElement = svgDoc.querySelector('svg');
 
+        if (!svgElement) return;
+
+        // Style individual SVG shapes inside the overlay to be transparent until hovered
+        svgElement.querySelectorAll('path, circle, ellipse, polygon, rect').forEach(shape => {
+            shape.style.fill = 'transparent';
+            shape.style.stroke = 'transparent';
+            shape.style.transition = 'fill 0.2s ease, stroke 0.2s ease';
+            shape.style.cursor = 'pointer';
+
+            shape.addEventListener('mouseenter', () => {
+                shape.style.fill = 'rgba(201, 138, 46, 0.35)';
+                shape.style.stroke = '#2d4c32';
+                shape.style.strokeWidth = '3';
+            });
+
+            shape.addEventListener('mouseleave', () => {
+                shape.style.fill = 'transparent';
+                shape.style.stroke = 'transparent';
+            });
+        });
+
         L.svgOverlay(svgElement, bounds, {
-            interactive: false,
-            opacity: 0.6
+            interactive: true,
+            opacity: 1
         }).addTo(map);
     })
     .catch(error => console.error("Error loading tree SVG:", error));
 
-// 6. Your Named Feature Coordinates Data
+// 6. Named Feature Coordinates Data
 const gardenFeatures = [
     { name: "Oak behind compost 1", x: 267.6165, y: -553.1908 },
     { name: "Oak behind compost 2", x: 173.4990, y: -498.7894 },
@@ -102,38 +97,41 @@ const gardenFeatures = [
     { name: "Yew bottom top left", x: -134.1050, y: -17.0849 }
 ];
 
-// 7. Plot features with 90-degree counter-clockwise rotation + offsets
-const scaleX = 1.3; // Stretches width horizontally
-const scaleY = 1.3; // Stretches height vertically
-
+// 7. Plot features with scaling + offsets, invisible until hovered, centered label
+const scaleX = 1.3;
+const scaleY = 1.3;
 const offsetX = 600;
 const offsetY = 290;
 
-// Invisible by default
 const hiddenMarkerStyle = {
-    radius: 16,          // Slightly larger hit area so hovering/tapping is easy
-    opacity: 0,          // Invisible border
-    fillOpacity: 0,      // Invisible fill
+    radius: 16,
+    opacity: 0,
+    fillOpacity: 0,
     color: '#1a3326',
     fillColor: '#4e8a64',
     weight: 2
 };
 
-// Visible on hover
 const hoverMarkerStyle = {
     opacity: 1,
     fillOpacity: 0.65
 };
 
+const slugify = name =>
+    name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+const markersBySlug = {};
+
 gardenFeatures.forEach(feature => {
     const mappedX = (feature.x * scaleX) + offsetX;
     const mappedY = (-feature.y * scaleY) + offsetY;
+    const slug = slugify(feature.name);
 
     const marker = L.circleMarker([mappedY, mappedX], hiddenMarkerStyle)
         .addTo(map)
         .bindTooltip(feature.name, {
-            permanent: false,      // Hidden until hovered
-            direction: 'center',   // Centered directly over the dot
+            permanent: false,
+            direction: 'center',
             className: 'garden-label'
         })
         .bindPopup(`
@@ -146,12 +144,9 @@ gardenFeatures.forEach(feature => {
             </div>
         `);
 
-    // Show/hide the circle when hovering
     marker.on('mouseover', function () {
         this.setStyle(hoverMarkerStyle);
     });
 
     marker.on('mouseout', function () {
-        this.setStyle(hiddenMarkerStyle);
-    });
-});
+        this.setStyle
