@@ -1,3 +1,29 @@
+// Default invisible style
+const hiddenStyle = {
+  opacity: 0,       // stroke invisible
+  fillOpacity: 0,   // fill invisible
+  weight: 2,
+  color: '#2d4c32',
+  fillColor: '#c98a2e'
+};
+
+// Hover style
+const hoverStyle = {
+  opacity: 1,
+  fillOpacity: 0.35
+};
+
+// Apply to each layer/SVG shape
+layer.setStyle(hiddenStyle);
+
+layer.on('mouseover', function () {
+  this.setStyle(hoverStyle);
+});
+
+layer.on('mouseout', function () {
+  this.setStyle(hiddenStyle);
+});
+
 // 1. Prevent Leaflet "Map container is already initialized" error on live reload
 const mapContainer = document.getElementById('garden-map');
 if (mapContainer._leaflet_id) {
