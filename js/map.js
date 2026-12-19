@@ -13,8 +13,8 @@ const map = L.map('garden-map', {
 });
 
 // 3. Set your master dimensions (must match your Illustrator artboard)
-const imageWidth = 2000;  
-const imageHeight = 1500; 
+const imageWidth = 1798;  
+const imageHeight = 1082; 
 const bounds = [[0, 0], [imageHeight, imageWidth]];
 
 // 4. Add the watercolor background image
