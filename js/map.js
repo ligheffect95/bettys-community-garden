@@ -20,57 +20,7 @@ const bounds = [[0, 0], [imageHeight, imageWidth]];
 // 4. Add the watercolor background image
 L.imageOverlay(encodeURI('assets/watercolor-map v4 to leaflet.png'), bounds).addTo(map);
 
-// 5. Load Illustrator SVG tree shapes safely (won't block markers if it fails)
-fetch(encodeURI('assets/TO LEAFLET.svg'))
-    .then(response => {
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        return response.text();
-    })
-    .then(svgText => {
-        const parser = new DOMParser();
-        const svgDoc = parser.parseFromString(svgText, 'image/svg+xml');
-        const parsedSvg = svgDoc.querySelector('svg');
-
-        if (!parsedSvg || svgDoc.querySelector('parsererror')) {
-            throw new Error('Invalid SVG XML');
-        }
-
-        // Adopt into current document so Leaflet/SVG styling behaves consistently
-        const svgElement = document.importNode(parsedSvg, true);
-
-        // Ensure SVG has dimensions/viewBox so L.svgOverlay can size it
-        if (!svgElement.getAttribute('viewBox')) {
-            const w = parseFloat(svgElement.getAttribute('width')) || imageWidth;
-            const h = parseFloat(svgElement.getAttribute('height')) || imageHeight;
-            svgElement.setAttribute('viewBox', `0 0 ${w} ${h}`);
-        }
-
-        svgElement.querySelectorAll('path, circle, ellipse, polygon, rect').forEach(shape => {
-            shape.style.fill = 'transparent';
-            shape.style.stroke = 'transparent';
-            shape.style.transition = 'fill 0.2s ease, stroke 0.2s ease';
-            shape.style.cursor = 'pointer';
-
-            shape.addEventListener('mouseenter', () => {
-                shape.style.fill = 'rgba(201, 138, 46, 0.35)';
-                shape.style.stroke = '#2d4c32';
-                shape.style.strokeWidth = '3';
-            });
-
-            shape.addEventListener('mouseleave', () => {
-                shape.style.fill = 'transparent';
-                shape.style.stroke = 'transparent';
-            });
-        });
-
-        L.svgOverlay(svgElement, bounds, {
-            interactive: true,
-            opacity: 1
-        }).addTo(map);
-    })
-    .catch(error => console.warn('SVG overlay skipped:', error));
-
-// 6. Named Feature Coordinates Data
+// 5. Named Feature Coordinates Data (index + 1 matches SVG ids "1" through "37")
 const gardenFeatures = [
     { name: "Oak behind compost 1", x: 267.6165, y: -553.1908 },
     { name: "Oak behind compost 2", x: 173.4990, y: -498.7894 },
@@ -111,7 +61,7 @@ const gardenFeatures = [
     { name: "Yew bottom top left", x: -134.1050, y: -17.0849 }
 ];
 
-// 7. Plot features with scaling + offsets, invisible until hovered, centered label
+// 6. Marker styling + coordinate fallback settings
 const scaleX = 1.3;
 const scaleY = 1.3;
 const offsetX = 600;
@@ -135,47 +85,128 @@ const slugify = name =>
     name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 const markersBySlug = {};
+const markerLayerGroup = L.layerGroup().addTo(map);
 
-gardenFeatures.forEach(feature => {
-    const mappedX = (feature.x * scaleX) + offsetX;
-    const mappedY = (-feature.y * scaleY) + offsetY;
-    const slug = slugify(feature.name);
+function getSvgShapeCenter(svgEl, svgId) {
+    if (!svgEl || !svgEl.isConnected) return null;
+    const shape = svgEl.querySelector(`[id="${CSS.escape(svgId)}"]`);
+    if (!shape || typeof shape.getBBox !== 'function') return null;
 
-    const marker = L.circleMarker([mappedY, mappedX], hiddenMarkerStyle)
-        .addTo(map)
-        .bindTooltip(feature.name, {
-            permanent: true,
-            direction: 'center',
-            className: 'garden-label'
-        })
-        .bindPopup(`
-            <div class="archive-popup">
-                <h3>${feature.name}</h3>
-                <audio controls preload="metadata">
-                    <source src="assets/audio/reiko-cherry.mp3" type="audio/mpeg">
-                    Your browser does not support audio.
-                </audio>
-            </div>
-        `);
+    const box = shape.getBBox();
+    if (!box.width && !box.height) return null;
 
-    marker.on('mouseover', function () {
-        this.setStyle(hoverMarkerStyle);
+    const svgRect = svgEl.getBoundingClientRect();
+    const viewBox = svgEl.viewBox && svgEl.viewBox.baseVal;
+    const vbWidth = (viewBox && viewBox.width) || imageWidth;
+    const vbHeight = (viewBox && viewBox.height) || imageHeight;
+
+    const centerX = ((box.x + box.width / 2) / vbWidth) * imageWidth;
+    const centerYFromTop = ((box.y + box.height / 2) / vbHeight) * imageHeight;
+    const leafletY = imageHeight - centerYFromTop;
+
+    return svgRect.width ? [leafletY, centerX] : null;
+}
+
+function renderMarkers(svgEl = null) {
+    markerLayerGroup.clearLayers();
+
+    gardenFeatures.forEach((feature, index) => {
+        const slug = slugify(feature.name);
+        const svgId = String(index + 1);
+        const svgCenter = getSvgShapeCenter(svgEl, svgId);
+
+        const mappedX = (feature.x * scaleX) + offsetX;
+        const mappedY = (-feature.y * scaleY) + offsetY;
+        const latLng = svgCenter || [mappedY, mappedX];
+
+        const marker = L.circleMarker(latLng, hiddenMarkerStyle)
+            .addTo(markerLayerGroup)
+            .bindTooltip(feature.name, {
+                permanent: true,
+                direction: 'center',
+                className: 'garden-label'
+            })
+            .bindPopup(`
+                <div class="archive-popup">
+                    <h3>${feature.name}</h3>
+                    <audio controls preload="metadata">
+                        <source src="assets/audio/reiko-cherry.mp3" type="audio/mpeg">
+                        Your browser does not support audio.
+                    </audio>
+                </div>
+            `);
+
+        marker.on('mouseover', function () {
+            this.setStyle(hoverMarkerStyle);
+        });
+
+        marker.on('mouseout', function () {
+            this.setStyle(hiddenMarkerStyle);
+        });
+
+        markersBySlug[slug] = marker;
     });
+}
 
-    marker.on('mouseout', function () {
-        this.setStyle(hiddenMarkerStyle);
-    });
-
-    markersBySlug[slug] = marker;
-});
-
+// Initial render using fallback coordinates
+renderMarkers();
 map.fitBounds(bounds);
 
-// 8. QR code deep-linking: ?plant=fig-tree opens that feature's popup on load
-const params = new URLSearchParams(window.location.search);
-const linkedPlant = params.get('plant');
-if (linkedPlant && markersBySlug[linkedPlant]) {
-    const target = markersBySlug[linkedPlant];
-    map.setView(target.getLatLng(), 0);
-    target.openPopup();
-}
+// 7. Load Illustrator SVG tree shapes and snap markers to numbered IDs ("1"-"37")
+fetch(encodeURI('assets/TO LEAFLET.svg'))
+    .then(response => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.text();
+    })
+    .then(svgText => {
+        const parser = new DOMParser();
+        const svgDoc = parser.parseFromString(svgText, 'image/svg+xml');
+        const parsedSvg = svgDoc.querySelector('svg');
+
+        if (!parsedSvg || svgDoc.querySelector('parsererror')) {
+            throw new Error('Invalid SVG XML');
+        }
+
+        const svgElement = document.importNode(parsedSvg, true);
+
+        if (!svgElement.getAttribute('viewBox')) {
+            const w = parseFloat(svgElement.getAttribute('width')) || imageWidth;
+            const h = parseFloat(svgElement.getAttribute('height')) || imageHeight;
+            svgElement.setAttribute('viewBox', `0 0 ${w} ${h}`);
+        }
+
+        svgElement.querySelectorAll('path, circle, ellipse, polygon, rect').forEach(shape => {
+            shape.style.fill = 'transparent';
+            shape.style.stroke = 'transparent';
+            shape.style.transition = 'fill 0.2s ease, stroke 0.2s ease';
+            shape.style.cursor = 'pointer';
+
+            shape.addEventListener('mouseenter', () => {
+                shape.style.fill = 'rgba(201, 138, 46, 0.35)';
+                shape.style.stroke = '#2d4c32';
+                shape.style.strokeWidth = '3';
+            });
+
+            shape.addEventListener('mouseleave', () => {
+                shape.style.fill = 'transparent';
+                shape.style.stroke = 'transparent';
+            });
+        });
+
+        L.svgOverlay(svgElement, bounds, {
+            interactive: true,
+            opacity: 1
+        }).addTo(map);
+
+        requestAnimationFrame(() => renderMarkers(svgElement));
+
+        // 8. QR code deep-linking after markers are positioned
+        const params = new URLSearchParams(window.location.search);
+        const linkedPlant = params.get('plant');
+        if (linkedPlant && markersBySlug[linkedPlant]) {
+            const target = markersBySlug[linkedPlant];
+            map.setView(target.getLatLng(), 0);
+            target.openPopup();
+        }
+    })
+    .catch(error => console.warn('SVG overlay skipped:', error));
