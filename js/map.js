@@ -144,7 +144,7 @@ gardenFeatures.forEach(feature => {
     const marker = L.circleMarker([mappedY, mappedX], hiddenMarkerStyle)
         .addTo(map)
         .bindTooltip(feature.name, {
-            permanent: false,
+            permanent: true,
             direction: 'center',
             className: 'garden-label'
         })
